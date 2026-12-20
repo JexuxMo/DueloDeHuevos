@@ -5,6 +5,7 @@ import { getCategoryLabel } from '../utils/cardCategory';
 import { parseCardsPayload } from '../types/card';
 
 const INITIAL_HAND_SIZE = 5;
+const MINIMUM_DECK_SIZE = 30;
 const DECK_STORAGE_PREFIX = 'dueloDeHuevos:decks:';
 
 const createEmptyField = () => ({
@@ -24,33 +25,6 @@ const shuffle = (cards) => {
   return shuffled;
 };
 
-const takeRotating = (cards, amount, offset) => {
-  if (!cards.length) return [];
-  return Array.from({ length: amount }, (_, index) => cards[(index + offset) % cards.length]);
-};
-
-const createPracticeDecks = (cards) => {
-  const byCategory = (category) => cards.filter((card) => card.categoria === category);
-  const eggs = byCategory('huevo_de_combate');
-  const spells = byCategory('hechizo');
-  const traps = byCategory('trampa');
-  const weakEnchantments = byCategory('encantamiento_debil');
-  const strongEnchantments = byCategory('encantamiento_fuerte');
-  const createCards = (offset) => [
-    ...takeRotating(eggs, 20, offset),
-    ...takeRotating(spells, 8, offset * 2),
-    ...takeRotating(traps, 7, offset * 3),
-    ...takeRotating(weakEnchantments, 3, offset),
-    ...takeRotating(strongEnchantments, 2, offset),
-  ];
-
-  return [
-    { id: 'practice-balanced', name: 'Mazo de práctica equilibrado', cards: createCards(0), source: 'Práctica' },
-    { id: 'practice-attack', name: 'Mazo de práctica ofensivo', cards: createCards(7), source: 'Práctica' },
-    { id: 'practice-control', name: 'Mazo de práctica estratégico', cards: createCards(15), source: 'Práctica' },
-  ];
-};
-
 const getSavedDecks = (cards) => {
   const bySerial = new Map(cards.map((card) => [card.serial, card]));
   const savedDecks = [];
@@ -66,18 +40,17 @@ const getSavedDecks = (cards) => {
         const deckCards = Array.isArray(deck.mainCards)
           ? deck.mainCards.map((card) => bySerial.get(card.serial)).filter(Boolean)
           : [];
-        if (deckCards.length) {
-          savedDecks.push({
-            id: `saved-${key}-${deck.id}`,
-            name: deck.name || 'Mazo sin nombre',
-            cards: deckCards,
-            source: 'Constructor de mazos',
-          });
-        }
+        savedDecks.push({
+          id: `saved-${key}-${deck.id}`,
+          name: deck.name || 'Mazo sin nombre',
+          cards: deckCards,
+          source: 'Constructor de mazos',
+          isValid: deckCards.length >= MINIMUM_DECK_SIZE,
+        });
       });
     }
   } catch {
-    // Si el navegador bloquea el almacenamiento, los mazos de práctica siguen disponibles.
+    // La pantalla de selección mostrará que no hay mazos disponibles.
   }
   return savedDecks;
 };
@@ -110,7 +83,7 @@ const createPlayer = (deck, playerNumber) => {
 
 function CardSlot({ card, label, color, onCardClick, onEmptyClick, isValidTarget }) {
   return (
-    <div className={`relative aspect-[816/1287] overflow-hidden rounded-md border-2 ${color} ${isValidTarget ? 'ring-2 ring-yellow-300 ring-offset-1 ring-offset-slate-900' : ''} bg-slate-950/50 shadow-inner`} title={label}>
+    <div className={`relative aspect-square overflow-hidden rounded-md border-2 ${color} ${isValidTarget ? 'ring-2 ring-yellow-300 ring-offset-1 ring-offset-slate-900' : ''} bg-slate-950/50 shadow-inner`} title={label}>
       {card ? (
         <button
           type="button"
@@ -118,9 +91,11 @@ function CardSlot({ card, label, color, onCardClick, onEmptyClick, isValidTarget
           className="h-full w-full transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-yellow-300"
           aria-label={`Ver ${card.nombre}`}
         >
-          {card.faceDown ? (
-            <span className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-amber-700 to-amber-950 px-1 text-center text-[9px] font-black text-amber-100 sm:text-[10px]">🥚<span className="mt-1">Boca abajo</span></span>
-          ) : <CardFace card={card} className="h-full w-full" />}
+          <span className={`absolute left-1/2 top-1/2 w-[63%] -translate-x-1/2 -translate-y-1/2 transition-transform duration-200 ${card.rotated ? '-rotate-90' : ''}`}>
+            {card.faceDown ? (
+              <span className="flex aspect-[816/1287] w-full flex-col items-center justify-center rounded bg-gradient-to-br from-amber-700 to-amber-950 px-1 text-center text-[9px] font-black text-amber-100 sm:text-[10px]">🥚<span className="mt-1">Boca abajo</span></span>
+            ) : <CardFace card={card} className="w-full" />}
+          </span>
         </button>
       ) : onEmptyClick ? (
         <button type="button" onClick={onEmptyClick} className="absolute inset-0 flex items-center justify-center px-1 text-center text-[9px] font-bold leading-tight text-slate-300 transition hover:bg-yellow-200/15 sm:text-[10px]">
@@ -163,14 +138,14 @@ function PlayerField({ player, playerIndex, isActive, onDraw, onCardClick, selec
           <LibraryBig size={15} /> Robar ({player.library.length})
         </button>
       </div>
-      <div className="grid grid-cols-8 gap-1.5 sm:gap-2">
+      <div className="grid grid-cols-4 gap-2 min-[900px]:grid-cols-8 min-[900px]:gap-3">
         {slots.map((slot, index) => (
           <CardSlot
             key={`${slot.area}-${index}`}
             card={slot.card}
             label={slot.label}
             color={slot.color}
-            onCardClick={onCardClick}
+            onCardClick={(card) => onCardClick(card, { playerIndex, area: slot.area, slotIndex: slot.slotIndex })}
             onEmptyClick={selectedPlay && !slot.card && slot.area !== 'discard' ? () => onChooseSlot(playerIndex, slot.area, slot.slotIndex) : null}
             isValidTarget={Boolean(selectedPlay && !slot.card && selectedPlay.playerIndex === playerIndex && getPlacement(selectedPlay.card)?.area === slot.area)}
           />
@@ -179,7 +154,7 @@ function PlayerField({ player, playerIndex, isActive, onDraw, onCardClick, selec
           type="button"
           onClick={() => onDraw(playerIndex)}
           disabled={!player.library.length || !isActive}
-          className="aspect-[816/1287] rounded-md border-2 border-emerald-300/70 bg-gradient-to-br from-emerald-800 to-emerald-950 p-1 text-center text-[9px] font-black text-white shadow-inner transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 sm:text-[10px]"
+          className="aspect-square rounded-md border-2 border-emerald-300/70 bg-gradient-to-br from-emerald-800 to-emerald-950 p-1 text-center text-[9px] font-black text-white shadow-inner transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 sm:text-[10px]"
           title={isActive ? 'Robar una carta de la biblioteca' : 'Espera tu turno para robar'}
         >
           <LibraryBig className="mx-auto mb-1 h-4 w-4 sm:h-5 sm:w-5" /> Biblioteca
@@ -196,7 +171,7 @@ function PlayerHand({ player, playerIndex, isActive, selectedPlay, onSelectCard,
         <h3 className="font-bold text-white">Mano de {player.name}</h3>
         <span className="text-xs text-slate-300">{player.hand.length} cartas</span>
       </div>
-      <div className="flex min-h-36 gap-2 overflow-x-auto pb-1">
+      <div className="flex min-h-40 gap-2 overflow-x-auto pb-1 sm:min-h-44">
         {player.hand.length ? player.hand.map((card) => (
           <button
             type="button"
@@ -218,6 +193,7 @@ function PlayerHand({ player, playerIndex, isActive, selectedPlay, onSelectCard,
 
 function DeckSelector({ playerNumber, deckId, decks, ready, onDeckChange, onReady }) {
   const selectedDeck = decks.find((deck) => deck.id === deckId);
+  const invalidDecks = decks.filter((deck) => !deck.isValid);
   return (
     <article className={`rounded-2xl border p-5 ${ready ? 'border-emerald-400 bg-emerald-950/35' : 'border-white/15 bg-slate-950/55'}`}>
       <div className="mb-5 flex items-center justify-between">
@@ -227,12 +203,14 @@ function DeckSelector({ playerNumber, deckId, decks, ready, onDeckChange, onRead
       <label className="mb-2 block text-sm font-semibold text-slate-200" htmlFor={`deck-player-${playerNumber}`}>Mazo para la partida</label>
       <select id={`deck-player-${playerNumber}`} value={deckId} onChange={(event) => onDeckChange(event.target.value)} className="w-full rounded-lg border border-slate-500 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-yellow-300">
         <option value="">Selecciona un mazo</option>
-        {decks.map((deck) => <option key={deck.id} value={deck.id}>{deck.name} ({deck.cards.length} cartas)</option>)}
+        {decks.map((deck) => <option key={deck.id} value={deck.id} disabled={!deck.isValid}>{deck.name} ({deck.cards.length} cartas){!deck.isValid ? ' — mínimo 30' : ''}</option>)}
       </select>
       <div className="mt-4 min-h-14 rounded-lg bg-black/25 p-3 text-sm">
-        {selectedDeck ? <><p className="font-bold text-white">{selectedDeck.name}</p><p className="text-slate-300">{selectedDeck.cards.length} cartas · {selectedDeck.source}</p></> : <p className="text-slate-400">Selecciona uno para continuar.</p>}
+        {selectedDeck ? <><p className="font-bold text-white">{selectedDeck.name}</p><p className="text-slate-300">{selectedDeck.cards.length} cartas · {selectedDeck.source}</p></> : <p className="text-slate-400">Selecciona un mazo válido para continuar.</p>}
       </div>
-      <button type="button" onClick={onReady} disabled={!selectedDeck} className={`mt-5 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 font-black transition disabled:cursor-not-allowed disabled:opacity-45 ${ready ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'bg-yellow-400 text-slate-950 hover:bg-yellow-300'}`}>
+      {invalidDecks.length > 0 && <p className="mt-3 text-xs font-medium text-amber-200">{invalidDecks.map((deck) => `${deck.name} (${deck.cards.length})`).join(', ')} necesita al menos 30 cartas para jugar.</p>}
+      {!decks.length && <p className="mt-3 text-xs font-medium text-amber-200">Aún no hay mazos guardados desde el Constructor de mazos.</p>}
+      <button type="button" onClick={onReady} disabled={!selectedDeck?.isValid} className={`mt-5 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 font-black transition disabled:cursor-not-allowed disabled:opacity-45 ${ready ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'bg-yellow-400 text-slate-950 hover:bg-yellow-300'}`}>
         <Check size={18} /> {ready ? 'Listo para iniciar' : 'Estoy listo'}
       </button>
     </article>
@@ -249,6 +227,7 @@ export default function GameBoard() {
   const [players, setPlayers] = useState([]);
   const [activePlayer, setActivePlayer] = useState(0);
   const [focusedCard, setFocusedCard] = useState(null);
+  const [focusedField, setFocusedField] = useState(null);
   const [selectedPlay, setSelectedPlay] = useState(null);
   const [message, setMessage] = useState('Cada jugador roba cinco cartas al iniciar la partida.');
 
@@ -265,26 +244,35 @@ export default function GameBoard() {
     return () => controller.abort();
   }, []);
 
-  const decks = useMemo(() => cards.length ? [...getSavedDecks(cards), ...createPracticeDecks(cards)] : [], [cards]);
+  const decks = useMemo(() => cards.length ? getSavedDecks(cards) : [], [cards]);
   const selectedDecks = useMemo(() => ({
     playerOne: decks.find((deck) => deck.id === deckIds.playerOne),
     playerTwo: decks.find((deck) => deck.id === deckIds.playerTwo),
   }), [deckIds, decks]);
-  const canStart = Boolean(selectedDecks.playerOne && selectedDecks.playerTwo && ready.playerOne && ready.playerTwo);
+  const canStart = Boolean(
+    selectedDecks.playerOne?.isValid
+      && selectedDecks.playerTwo?.isValid
+      && ready.playerOne
+      && ready.playerTwo,
+  );
 
   const changeDeck = (playerKey, deckId) => {
     setDeckIds((current) => ({ ...current, [playerKey]: deckId }));
     setReady((current) => ({ ...current, [playerKey]: false }));
   };
   const toggleReady = (playerKey) => {
-    if (!selectedDecks[playerKey]) return;
+    if (!selectedDecks[playerKey]?.isValid) return;
     setReady((current) => ({ ...current, [playerKey]: !current[playerKey] }));
   };
   const startGame = () => {
-    if (!canStart) return;
+    if (!canStart || !selectedDecks.playerOne?.isValid || !selectedDecks.playerTwo?.isValid) {
+      setMessage(`Cada jugador necesita un mazo del Constructor con al menos ${MINIMUM_DECK_SIZE} cartas.`);
+      return;
+    }
     setPlayers([createPlayer(selectedDecks.playerOne, 1), createPlayer(selectedDecks.playerTwo, 2)]);
     setActivePlayer(0);
     setFocusedCard(null);
+    setFocusedField(null);
     setSelectedPlay(null);
     setMessage('Turno del Jugador 1. Roba una carta o juega una carta de tu mano.');
     setScreen('board');
@@ -300,6 +288,7 @@ export default function GameBoard() {
       return { ...player, library, hand: [...player.hand, card] };
     }));
     setFocusedCard(card);
+    setFocusedField(null);
     setMessage(`Jugador ${playerIndex + 1} robó una carta.`);
   };
   const selectCardToPlay = (playerIndex, card) => {
@@ -307,6 +296,7 @@ export default function GameBoard() {
     const placement = getPlacement(card);
     if (!placement) return;
     setFocusedCard(card);
+    setFocusedField(null);
     setSelectedPlay({ playerIndex, card, faceDown: false });
     setMessage(`${card.nombre} seleccionada. Elige una zona de ${placement.label} resaltada.`);
   };
@@ -346,6 +336,7 @@ export default function GameBoard() {
       };
     }));
     setFocusedCard(cardOnField);
+    setFocusedField({ playerIndex, area, slotIndex });
     setSelectedPlay(null);
     setMessage(`${card.nombre} fue colocada ${cardOnField.faceDown ? 'boca abajo' : 'boca arriba'} en ${placement.label}.`);
   };
@@ -358,10 +349,40 @@ export default function GameBoard() {
     setSelectedPlay(null);
     setMessage(`Turno del Jugador ${activePlayer + 1}.`);
   };
+  const focusFieldCard = (card, location) => {
+    setFocusedCard(card);
+    setFocusedField(location.area === 'discard' ? null : location);
+  };
+  const updateFocusedFieldCard = (updateCard) => {
+    if (!focusedCard || !focusedField) return;
+    const { playerIndex, area, slotIndex } = focusedField;
+    const updatedCard = updateCard(focusedCard);
+
+    setPlayers((currentPlayers) => currentPlayers.map((player, index) => {
+      if (index !== playerIndex) return player;
+      const nextField = { ...player.field };
+      if (Array.isArray(nextField[area])) {
+        nextField[area] = [...nextField[area]];
+        nextField[area][slotIndex] = updatedCard;
+      } else {
+        nextField[area] = updatedCard;
+      }
+      return { ...player, field: nextField };
+    }));
+    setFocusedCard(updatedCard);
+  };
+  const toggleFocusedCardFaceDown = () => {
+    updateFocusedFieldCard((card) => ({ ...card, faceDown: !card.faceDown }));
+  };
+  const toggleFocusedCombatRotation = () => {
+    if (focusedCard?.categoria !== 'huevo_de_combate') return;
+    updateFocusedFieldCard((card) => ({ ...card, rotated: !card.rotated }));
+  };
   const endTurn = () => {
     const nextPlayer = activePlayer === 0 ? 1 : 0;
     setActivePlayer(nextPlayer);
     setSelectedPlay(null);
+    setFocusedField(null);
     setMessage(`Turno del Jugador ${nextPlayer + 1}.`);
   };
 
@@ -387,16 +408,16 @@ export default function GameBoard() {
 
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top,_#475569,_#0f172a_58%)] p-3 text-white sm:p-5">
-      <div className="mx-auto max-w-[1600px]">
+      <div className="mx-auto max-w-[1800px]">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/55 px-4 py-3">
           <div><h1 className="text-xl font-black text-yellow-300 sm:text-2xl">Duelo de Huevos</h1><p className="text-xs text-slate-300">{message}</p></div>
           <button type="button" onClick={() => window.close()} className="rounded-lg border border-rose-400/70 px-3 py-2 text-sm font-bold text-rose-100 hover:bg-rose-500/15">Cerrar</button>
         </header>
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_280px]">
           <div className="space-y-3">
             {playerTwo && <>
               <PlayerHand player={playerTwo} playerIndex={1} isActive={activePlayer === 1} selectedPlay={selectedPlay} onSelectCard={selectCardToPlay} onCardClick={setFocusedCard} />
-              <PlayerField player={playerTwo} playerIndex={1} isActive={activePlayer === 1} onDraw={drawCard} onCardClick={setFocusedCard} selectedPlay={selectedPlay} onChooseSlot={chooseSlot} />
+              <PlayerField player={playerTwo} playerIndex={1} isActive={activePlayer === 1} onDraw={drawCard} onCardClick={focusFieldCard} selectedPlay={selectedPlay} onChooseSlot={chooseSlot} />
             </>}
 
             <section className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-yellow-300/45 bg-slate-950/60 px-4 py-4 text-center sm:flex-row sm:text-left">
@@ -406,13 +427,21 @@ export default function GameBoard() {
             </section>
 
             {playerOne && <>
-              <PlayerField player={playerOne} playerIndex={0} isActive={activePlayer === 0} onDraw={drawCard} onCardClick={setFocusedCard} selectedPlay={selectedPlay} onChooseSlot={chooseSlot} />
+              <PlayerField player={playerOne} playerIndex={0} isActive={activePlayer === 0} onDraw={drawCard} onCardClick={focusFieldCard} selectedPlay={selectedPlay} onChooseSlot={chooseSlot} />
               <PlayerHand player={playerOne} playerIndex={0} isActive={activePlayer === 0} selectedPlay={selectedPlay} onSelectCard={selectCardToPlay} onCardClick={setFocusedCard} />
             </>}
           </div>
-          <aside className="rounded-2xl border border-white/15 bg-slate-950/55 p-4 xl:sticky xl:top-4 xl:h-fit">
+          <aside className="rounded-2xl border border-white/15 bg-slate-950/55 p-4 2xl:sticky 2xl:top-4 2xl:h-fit">
             <h2 className="mb-3 flex items-center gap-2 font-black text-yellow-300"><CircleHelp size={18} /> {selectedPlay ? 'Carta seleccionada' : 'Carta enfocada'}</h2>
-            {focusedCard ? <><CardFace card={focusedCard} className="mx-auto w-44 overflow-hidden rounded-lg shadow-xl" /><h3 className="mt-3 text-center font-bold text-white">{focusedCard.nombre}</h3><p className="text-center text-xs text-yellow-200">{getCategoryLabel(focusedCard.categoria)}</p><p className="mt-3 text-sm leading-relaxed text-slate-200">{focusedCard.efecto || focusedCard.ambientacion || 'Sin descripción adicional.'}</p></> : <p className="text-sm leading-relaxed text-slate-300">Selecciona una carta del campo para consultar sus detalles o una carta de tu mano para elegir su zona y orientación.</p>}
+            {focusedCard ? <>
+              {focusedCard.faceDown ? <div className={`mx-auto flex aspect-[816/1287] w-44 items-center justify-center rounded-lg bg-gradient-to-br from-amber-700 to-amber-950 text-4xl shadow-xl ${focusedCard.rotated ? '-rotate-90' : ''}`}>🥚</div> : <CardFace card={focusedCard} className={`mx-auto w-44 overflow-hidden rounded-lg shadow-xl transition-transform ${focusedCard.rotated ? '-rotate-90' : ''}`} />}
+              <h3 className="mt-3 text-center font-bold text-white">{focusedCard.faceDown ? 'Carta boca abajo' : focusedCard.nombre}</h3>
+              {!focusedCard.faceDown && <><p className="text-center text-xs text-yellow-200">{getCategoryLabel(focusedCard.categoria)}</p><p className="mt-3 text-sm leading-relaxed text-slate-200">{focusedCard.efecto || focusedCard.ambientacion || 'Sin descripción adicional.'}</p></>}
+              {focusedField && <div className="mt-4 grid gap-2 border-t border-white/10 pt-4">
+                <button type="button" onClick={toggleFocusedCardFaceDown} className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-bold text-white hover:bg-slate-600">{focusedCard.faceDown ? 'Voltear boca arriba' : 'Voltear boca abajo'}</button>
+                {focusedCard.categoria === 'huevo_de_combate' && <button type="button" onClick={toggleFocusedCombatRotation} className="rounded-lg bg-sky-400 px-3 py-2 text-sm font-black text-slate-950 hover:bg-sky-300">{focusedCard.rotated ? 'Posición vertical' : 'Girar a la izquierda'}</button>}
+              </div>}
+            </> : <p className="text-sm leading-relaxed text-slate-300">Selecciona una carta del campo para consultar sus detalles o una carta de tu mano para elegir su zona y orientación.</p>}
             <div className="mt-5 border-t border-white/10 pt-4 text-xs text-slate-300"><p className="mb-1 font-bold text-white">Cómo jugar una carta</p><p>Selecciona una carta de la mano, elige boca arriba o abajo y haz clic en una zona resaltada. Solo se permiten zonas compatibles y libres.</p></div>
           </aside>
         </div>
