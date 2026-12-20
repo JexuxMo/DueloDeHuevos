@@ -66,6 +66,8 @@ const getPlacement = (card) => {
   return areas[card.categoria] || null;
 };
 
+const isCombatEgg = (card) => card?.categoria === 'huevo_de_combate';
+
 const addGameIds = (cards, playerNumber) =>
   cards.map((card, index) => ({ ...card, gameId: `${playerNumber}-${card.serial}-${index}-${Date.now()}` }));
 
@@ -83,7 +85,7 @@ const createPlayer = (deck, playerNumber) => {
 
 function CardSlot({ card, label, color, onCardClick, onEmptyClick, isValidTarget }) {
   return (
-    <div className={`relative aspect-square overflow-hidden rounded-md border-2 ${color} ${isValidTarget ? 'ring-2 ring-yellow-300 ring-offset-1 ring-offset-slate-900' : ''} bg-slate-950/50 shadow-inner`} title={label}>
+    <div className={`relative size-[clamp(48px,8vmin,104px)] overflow-hidden rounded-md border-2 ${color} ${isValidTarget ? 'ring-2 ring-yellow-300 ring-offset-1 ring-offset-slate-900' : ''} bg-slate-950/50 shadow-inner`} title={label}>
       {card ? (
         <button
           type="button"
@@ -138,7 +140,7 @@ function PlayerField({ player, playerIndex, isActive, onDraw, onCardClick, selec
           <LibraryBig size={15} /> Robar ({player.library.length})
         </button>
       </div>
-      <div className="grid grid-cols-4 gap-2 min-[900px]:grid-cols-8 min-[900px]:gap-3">
+      <div className="grid grid-cols-4 justify-items-center gap-2 sm:grid-cols-8 sm:gap-3">
         {slots.map((slot, index) => (
           <CardSlot
             key={`${slot.area}-${index}`}
@@ -154,7 +156,7 @@ function PlayerField({ player, playerIndex, isActive, onDraw, onCardClick, selec
           type="button"
           onClick={() => onDraw(playerIndex)}
           disabled={!player.library.length || !isActive}
-          className="aspect-square rounded-md border-2 border-emerald-300/70 bg-gradient-to-br from-emerald-800 to-emerald-950 p-1 text-center text-[9px] font-black text-white shadow-inner transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 sm:text-[10px]"
+          className="size-[clamp(48px,8vmin,104px)] rounded-md border-2 border-emerald-300/70 bg-gradient-to-br from-emerald-800 to-emerald-950 p-1 text-center text-[9px] font-black text-white shadow-inner transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 sm:text-[10px]"
           title={isActive ? 'Robar una carta de la biblioteca' : 'Espera tu turno para robar'}
         >
           <LibraryBig className="mx-auto mb-1 h-4 w-4 sm:h-5 sm:w-5" /> Biblioteca
@@ -171,7 +173,7 @@ function PlayerHand({ player, playerIndex, isActive, selectedPlay, onSelectCard,
         <h3 className="font-bold text-white">Mano de {player.name}</h3>
         <span className="text-xs text-slate-300">{player.hand.length} cartas</span>
       </div>
-      <div className="flex min-h-40 gap-2 overflow-x-auto pb-1 sm:min-h-44">
+      <div className="flex min-h-[clamp(98px,13vmin,145px)] gap-2 overflow-x-auto pb-1">
         {player.hand.length ? player.hand.map((card) => (
           <button
             type="button"
@@ -179,7 +181,7 @@ function PlayerHand({ player, playerIndex, isActive, selectedPlay, onSelectCard,
             onClick={() => onSelectCard(playerIndex, card)}
             onContextMenu={(event) => { event.preventDefault(); onCardClick(card); }}
             disabled={!isActive}
-            className={`w-24 shrink-0 overflow-hidden rounded-md border-2 transition hover:border-yellow-300 focus:outline-none focus:ring-2 focus:ring-yellow-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-28 ${selectedPlay?.card.gameId === card.gameId ? 'border-yellow-300 ring-2 ring-yellow-300' : 'border-transparent'}`}
+            className={`w-[clamp(60px,8vmin,104px)] shrink-0 overflow-hidden rounded-md border-2 transition hover:border-yellow-300 focus:outline-none focus:ring-2 focus:ring-yellow-300 disabled:cursor-not-allowed disabled:opacity-50 ${selectedPlay?.card.gameId === card.gameId ? 'border-yellow-300 ring-2 ring-yellow-300' : 'border-transparent'}`}
             title={isActive ? `Seleccionar ${card.nombre}` : 'Espera tu turno para jugar'}
             aria-label={`Seleccionar ${card.nombre}`}
           >
@@ -229,6 +231,7 @@ export default function GameBoard() {
   const [focusedCard, setFocusedCard] = useState(null);
   const [focusedField, setFocusedField] = useState(null);
   const [selectedPlay, setSelectedPlay] = useState(null);
+  const [showGameHelp, setShowGameHelp] = useState(false);
   const [message, setMessage] = useState('Cada jugador roba cinco cartas al iniciar la partida.');
 
   useEffect(() => {
@@ -297,7 +300,7 @@ export default function GameBoard() {
     if (!placement) return;
     setFocusedCard(card);
     setFocusedField(null);
-    setSelectedPlay({ playerIndex, card, faceDown: false });
+    setSelectedPlay({ playerIndex, card, faceDown: false, rotated: false });
     setMessage(`${card.nombre} seleccionada. Elige una zona de ${placement.label} resaltada.`);
   };
   const chooseSlot = (playerIndex, area, slotIndex) => {
@@ -319,7 +322,11 @@ export default function GameBoard() {
       setMessage('Esa zona ya está ocupada. Elige otra zona disponible.');
       return;
     }
-    const cardOnField = { ...card, faceDown: selectedPlay.faceDown };
+    const cardOnField = {
+      ...card,
+      faceDown: selectedPlay.faceDown,
+      rotated: isCombatEgg(card) && selectedPlay.rotated,
+    };
     setPlayers((currentPlayers) => currentPlayers.map((currentPlayer, index) => {
       if (index !== playerIndex) return currentPlayer;
       const nextField = { ...currentPlayer.field };
@@ -344,6 +351,11 @@ export default function GameBoard() {
     if (!selectedPlay) return;
     setSelectedPlay((current) => ({ ...current, faceDown }));
     setMessage(`La carta se colocará ${faceDown ? 'boca abajo' : 'boca arriba'}. Elige una zona resaltada.`);
+  };
+  const setPlayRotation = (rotated) => {
+    if (!selectedPlay || !isCombatEgg(selectedPlay.card)) return;
+    setSelectedPlay((current) => ({ ...current, rotated }));
+    setMessage(`El Huevo de combate se colocará ${rotated ? 'horizontalmente' : 'verticalmente'}. Elige una zona resaltada.`);
   };
   const cancelSelectedPlay = () => {
     setSelectedPlay(null);
@@ -375,7 +387,7 @@ export default function GameBoard() {
     updateFocusedFieldCard((card) => ({ ...card, faceDown: !card.faceDown }));
   };
   const toggleFocusedCombatRotation = () => {
-    if (focusedCard?.categoria !== 'huevo_de_combate') return;
+    if (!isCombatEgg(focusedCard)) return;
     updateFocusedFieldCard((card) => ({ ...card, rotated: !card.rotated }));
   };
   const endTurn = () => {
@@ -411,9 +423,9 @@ export default function GameBoard() {
       <div className="mx-auto max-w-[1800px]">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/55 px-4 py-3">
           <div><h1 className="text-xl font-black text-yellow-300 sm:text-2xl">Duelo de Huevos</h1><p className="text-xs text-slate-300">{message}</p></div>
-          <button type="button" onClick={() => window.close()} className="rounded-lg border border-rose-400/70 px-3 py-2 text-sm font-bold text-rose-100 hover:bg-rose-500/15">Cerrar</button>
+          <div className="flex gap-2"><button type="button" onClick={() => setShowGameHelp(true)} className="flex items-center gap-1 rounded-lg border border-sky-300/70 px-3 py-2 text-sm font-bold text-sky-100 hover:bg-sky-400/15"><CircleHelp size={16} /> Ayuda</button><button type="button" onClick={() => window.close()} className="rounded-lg border border-rose-400/70 px-3 py-2 text-sm font-bold text-rose-100 hover:bg-rose-500/15">Cerrar</button></div>
         </header>
-        <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_clamp(240px,23vw,320px)]">
           <div className="space-y-3">
             {playerTwo && <>
               <PlayerHand player={playerTwo} playerIndex={1} isActive={activePlayer === 1} selectedPlay={selectedPlay} onSelectCard={selectCardToPlay} onCardClick={setFocusedCard} />
@@ -422,7 +434,7 @@ export default function GameBoard() {
 
             <section className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-yellow-300/45 bg-slate-950/60 px-4 py-4 text-center sm:flex-row sm:text-left">
               <div className="sm:mr-auto"><p className="font-black text-yellow-300">Zona de control</p><p className="text-xs text-slate-300">{selectedPlay ? `Coloca ${selectedPlay.card.nombre} en una zona resaltada.` : `Turno del Jugador ${activePlayer + 1}.`}</p></div>
-              {selectedPlay && <div className="flex flex-wrap justify-center gap-2"><button type="button" onClick={() => setPlayOrientation(false)} className={`rounded-lg px-3 py-2 text-xs font-bold ${!selectedPlay.faceDown ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-white'}`}>Boca arriba</button><button type="button" onClick={() => setPlayOrientation(true)} className={`rounded-lg px-3 py-2 text-xs font-bold ${selectedPlay.faceDown ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-white'}`}>Boca abajo</button><button type="button" onClick={cancelSelectedPlay} className="rounded-lg border border-slate-400 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Cancelar</button></div>}
+              {selectedPlay && <div className="flex flex-wrap justify-center gap-2"><button type="button" onClick={() => setPlayOrientation(false)} className={`rounded-lg px-3 py-2 text-xs font-bold ${!selectedPlay.faceDown ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-white'}`}>Boca arriba</button><button type="button" onClick={() => setPlayOrientation(true)} className={`rounded-lg px-3 py-2 text-xs font-bold ${selectedPlay.faceDown ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-white'}`}>Boca abajo</button>{isCombatEgg(selectedPlay.card) && <><button type="button" onClick={() => setPlayRotation(false)} className={`rounded-lg px-3 py-2 text-xs font-bold ${!selectedPlay.rotated ? 'bg-emerald-400 text-slate-950' : 'bg-slate-700 text-white'}`}>Vertical</button><button type="button" onClick={() => setPlayRotation(true)} className={`rounded-lg px-3 py-2 text-xs font-bold ${selectedPlay.rotated ? 'bg-emerald-400 text-slate-950' : 'bg-slate-700 text-white'}`}>Horizontal</button></>}<button type="button" onClick={cancelSelectedPlay} className="rounded-lg border border-slate-400 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Cancelar</button></div>}
               <button type="button" onClick={endTurn} className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-black text-slate-950 hover:bg-yellow-300">Terminar turno</button>
             </section>
 
@@ -431,7 +443,7 @@ export default function GameBoard() {
               <PlayerHand player={playerOne} playerIndex={0} isActive={activePlayer === 0} selectedPlay={selectedPlay} onSelectCard={selectCardToPlay} onCardClick={setFocusedCard} />
             </>}
           </div>
-          <aside className="rounded-2xl border border-white/15 bg-slate-950/55 p-4 2xl:sticky 2xl:top-4 2xl:h-fit">
+          <aside className="rounded-2xl border border-white/15 bg-slate-950/55 p-4 lg:sticky lg:top-3 lg:h-[calc(100vh-7.5rem)] lg:overflow-y-auto">
             <h2 className="mb-3 flex items-center gap-2 font-black text-yellow-300"><CircleHelp size={18} /> {selectedPlay ? 'Carta seleccionada' : 'Carta enfocada'}</h2>
             {focusedCard ? <>
               {focusedCard.faceDown ? <div className={`mx-auto flex aspect-[816/1287] w-44 items-center justify-center rounded-lg bg-gradient-to-br from-amber-700 to-amber-950 text-4xl shadow-xl ${focusedCard.rotated ? '-rotate-90' : ''}`}>🥚</div> : <CardFace card={focusedCard} className={`mx-auto w-44 overflow-hidden rounded-lg shadow-xl transition-transform ${focusedCard.rotated ? '-rotate-90' : ''}`} />}
@@ -439,12 +451,12 @@ export default function GameBoard() {
               {!focusedCard.faceDown && <><p className="text-center text-xs text-yellow-200">{getCategoryLabel(focusedCard.categoria)}</p><p className="mt-3 text-sm leading-relaxed text-slate-200">{focusedCard.efecto || focusedCard.ambientacion || 'Sin descripción adicional.'}</p></>}
               {focusedField && <div className="mt-4 grid gap-2 border-t border-white/10 pt-4">
                 <button type="button" onClick={toggleFocusedCardFaceDown} className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-bold text-white hover:bg-slate-600">{focusedCard.faceDown ? 'Voltear boca arriba' : 'Voltear boca abajo'}</button>
-                {focusedCard.categoria === 'huevo_de_combate' && <button type="button" onClick={toggleFocusedCombatRotation} className="rounded-lg bg-sky-400 px-3 py-2 text-sm font-black text-slate-950 hover:bg-sky-300">{focusedCard.rotated ? 'Posición vertical' : 'Girar a la izquierda'}</button>}
+                {isCombatEgg(focusedCard) && <button type="button" onClick={toggleFocusedCombatRotation} className="rounded-lg bg-sky-400 px-3 py-2 text-sm font-black text-slate-950 hover:bg-sky-300">{focusedCard.rotated ? 'Posición vertical' : 'Girar a la izquierda'}</button>}
               </div>}
             </> : <p className="text-sm leading-relaxed text-slate-300">Selecciona una carta del campo para consultar sus detalles o una carta de tu mano para elegir su zona y orientación.</p>}
-            <div className="mt-5 border-t border-white/10 pt-4 text-xs text-slate-300"><p className="mb-1 font-bold text-white">Cómo jugar una carta</p><p>Selecciona una carta de la mano, elige boca arriba o abajo y haz clic en una zona resaltada. Solo se permiten zonas compatibles y libres.</p></div>
           </aside>
         </div>
+        {showGameHelp && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4" role="dialog" aria-modal="true" aria-labelledby="game-help-title"><section className="w-full max-w-md rounded-2xl border border-yellow-300/50 bg-slate-900 p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><h2 id="game-help-title" className="text-xl font-black text-yellow-300">Cómo jugar una carta</h2><p className="mt-3 text-sm leading-relaxed text-slate-200">Selecciona una carta de tu mano y elige una zona compatible resaltada. Puedes colocarla boca arriba o boca abajo.</p><p className="mt-3 text-sm leading-relaxed text-slate-200">Los Huevos de combate también pueden colocarse verticales u horizontales. Las demás cartas siempre se colocan verticalmente.</p></div><button type="button" onClick={() => setShowGameHelp(false)} className="rounded-lg border border-slate-400 px-3 py-1.5 text-sm font-bold text-white hover:bg-white/10">Cerrar</button></div></section></div>}
       </div>
     </main>
   );
