@@ -1,8 +1,8 @@
-# 🥚 Duelo de Huevos - TCG Online
+# Duelo de Huevos - TCG Online
 
 Un Trading Card Game (TCG) Online construido con React + Vite + Tailwind CSS.
 
-## 📁 Estructura del Proyecto
+## Estructura del Proyecto
 
 ```
 DueloDeHuevos/
@@ -57,15 +57,15 @@ DueloDeHuevos/
 └── dist/                           # Build de producción
 ```
 
-## ✨ Características Implementadas
+## Características Implementadas
 
-### 🔐 Sistema de Autenticación (Mock)
+### Sistema de Autenticación (Mock)
 - Login/Registro con almacenamiento en `localStorage`
 - Context API para manejo del estado de usuario
 - Persistencia de sesión al recargar la página
 - Validación simulada (cualquier usuario/contraseña es aceptada)
 
-### 📄 Páginas Principales
+### Páginas Principales
 
 | Página | Descripción |
 |--------|-------------|
@@ -76,7 +76,7 @@ DueloDeHuevos/
 | **Ranking** | Tabla de clasificación global con 10 jugadores simulados |
 | **Perfil** | Información detallada del usuario con estadísticas |
 
-### 🃏 Sistema de Cartas
+### Sistema de Cartas
 
 #### Estructura de Carta
 ```json
@@ -129,12 +129,12 @@ El tablero (`GameBoard.jsx`) implementa un grid 2x8 por jugador con las siguient
 
 Actualmente el tablero muestra una carta mock al hacer clic en las zonas. No hay lógica de juego implementada.
 
-### 🖼️ Imágenes de Cartas
+### Imágenes de Cartas
 - **70 de 106 cartas** tienen imagen JPG asociada en `src/assets/serie1/`
 - Las imágenes se mapean automáticamente desde el serial de la carta mediante Vite glob imports
 - Las 36 cartas restantes muestran un placeholder
 
-### 🧩 Constructor de Mazos
+### Constructor de Mazos
 - Búsqueda de cartas por nombre
 - Filtros por categoría (Todas / Huevo de combate / Hechizo / Trampa / Encantamiento)
 - Filtros avanzados para huevos de combate: clase, tipo, nivel, ATK mínimo, DEF mínimo
@@ -145,12 +145,12 @@ Actualmente el tablero muestra una carta mock al hacer clic en las zonas. No hay
 - Vista previa de carta seleccionada con efecto y ambientación
 - Creación de múltiples mazos
 
-### 📱 Diseño Responsive
+### Diseño Responsive
 - Navegación adaptable con menú hamburguesa en dispositivos móviles
 - Grid de cartas responsive
 - Tablero de juego con scroll horizontal en pantallas pequeñas
 
-## 🛠️ Tecnologías Utilizadas
+## Tecnologías Utilizadas
 
 ### Frontend
 - **React 19.1.1** - Biblioteca de UI
@@ -166,7 +166,7 @@ Actualmente el tablero muestra una carta mock al hacer clic en las zonas. No hay
 - **cors 2.8.5** - Middleware de CORS
 - **dotenv 17.2.3** - Variables de entorno
 
-## 🚀 Scripts Disponibles
+## Scripts Disponibles
 
 ```bash
 # Instalar dependencias
@@ -185,7 +185,7 @@ npm run preview
 npm run lint
 ```
 
-## 📊 Estado del Proyecto
+## Estado del Proyecto
 
 - ✅ Frontend funcional con datos mock
 - ✅ Sistema de cartas completo: 106 cartas en JSON (Serie 1)
@@ -200,7 +200,7 @@ npm run lint
 - ⏳ Sistema de juego en tiempo real (WebSockets)
 - ⏳ React Router para navegación con URLs
 
-## 🎯 Próximos Pasos
+## Próximos Pasos
 
 1. Implementar servidor Express con API REST
 2. Configurar base de datos PostgreSQL
@@ -211,10 +211,10 @@ npm run lint
 7. Migrar a React Router para navegación con URLs
 8. Agregar más series de cartas
 
-## 📝 Licencia
+## Licencia
 
 ISC
 
 ---
 
-Desarrollado con ❤️ para los amantes de los TCG
+Desarrollado por un fan de la nostalgia y amor por el DueloDeHuevos y huevocartoon.com.

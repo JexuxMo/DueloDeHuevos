@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, CircleHelp, LibraryBig, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, CircleHelp, LibraryBig, Sparkles } from 'lucide-react';
 import CardFace from './CardFace';
 import { getCategoryLabel } from '../utils/cardCategory';
 import { parseCardsPayload } from '../types/card';
@@ -108,9 +108,9 @@ const createPlayer = (deck, playerNumber) => {
   };
 };
 
-function CardSlot({ card, label, color, onCardClick }) {
+function CardSlot({ card, label, color, onCardClick, onEmptyClick, isValidTarget }) {
   return (
-    <div className={`relative aspect-[816/1287] overflow-hidden rounded-md border-2 ${color} bg-slate-950/50 shadow-inner`} title={label}>
+    <div className={`relative aspect-[816/1287] overflow-hidden rounded-md border-2 ${color} ${isValidTarget ? 'ring-2 ring-yellow-300 ring-offset-1 ring-offset-slate-900' : ''} bg-slate-950/50 shadow-inner`} title={label}>
       {card ? (
         <button
           type="button"
@@ -118,7 +118,13 @@ function CardSlot({ card, label, color, onCardClick }) {
           className="h-full w-full transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-yellow-300"
           aria-label={`Ver ${card.nombre}`}
         >
-          <CardFace card={card} className="h-full w-full" />
+          {card.faceDown ? (
+            <span className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-amber-700 to-amber-950 px-1 text-center text-[9px] font-black text-amber-100 sm:text-[10px]">🥚<span className="mt-1">Boca abajo</span></span>
+          ) : <CardFace card={card} className="h-full w-full" />}
+        </button>
+      ) : onEmptyClick ? (
+        <button type="button" onClick={onEmptyClick} className="absolute inset-0 flex items-center justify-center px-1 text-center text-[9px] font-bold leading-tight text-slate-300 transition hover:bg-yellow-200/15 sm:text-[10px]">
+          {label}
         </button>
       ) : (
         <span className="absolute inset-0 flex items-center justify-center px-1 text-center text-[9px] font-bold leading-tight text-slate-300 sm:text-[10px]">{label}</span>
@@ -127,14 +133,14 @@ function CardSlot({ card, label, color, onCardClick }) {
   );
 }
 
-function PlayerField({ player, playerIndex, isActive, onDraw, onCardClick }) {
+function PlayerField({ player, playerIndex, isActive, onDraw, onCardClick, selectedPlay, onChooseSlot }) {
   const slots = [
-    { card: player.field.fuerte, area: 'fuerte', label: 'Enc. fuerte', color: 'border-violet-400/70' },
-    ...player.field.combate.map((card, index) => ({ card, area: 'combate', label: `Huevo ${index + 1}`, color: 'border-amber-400/70' })),
+    { card: player.field.fuerte, area: 'fuerte', slotIndex: null, label: 'Enc. fuerte', color: 'border-violet-400/70' },
+    ...player.field.combate.map((card, index) => ({ card, area: 'combate', slotIndex: index, label: `Huevo ${index + 1}`, color: 'border-amber-400/70' })),
     { card: player.discard.at(-1) || null, area: 'discard', label: `Basura (${player.discard.length})`, color: 'border-slate-400/70' },
-    { card: player.field.debil, area: 'debil', label: 'Enc. débil', color: 'border-indigo-400/70' },
-    ...player.field.trampa.map((card, index) => ({ card, area: 'trampa', label: `Trampa ${index + 1}`, color: 'border-rose-400/70' })),
-    ...player.field.hechizo.map((card, index) => ({ card, area: 'hechizo', label: `Hechizo ${index + 1}`, color: 'border-sky-400/70' })),
+    { card: player.field.debil, area: 'debil', slotIndex: null, label: 'Enc. débil', color: 'border-indigo-400/70' },
+    ...player.field.trampa.map((card, index) => ({ card, area: 'trampa', slotIndex: index, label: `Trampa ${index + 1}`, color: 'border-rose-400/70' })),
+    ...player.field.hechizo.map((card, index) => ({ card, area: 'hechizo', slotIndex: index, label: `Hechizo ${index + 1}`, color: 'border-sky-400/70' })),
   ];
 
   return (
@@ -159,7 +165,15 @@ function PlayerField({ player, playerIndex, isActive, onDraw, onCardClick }) {
       </div>
       <div className="grid grid-cols-8 gap-1.5 sm:gap-2">
         {slots.map((slot, index) => (
-          <CardSlot key={`${slot.area}-${index}`} card={slot.card} label={slot.label} color={slot.color} onCardClick={onCardClick} />
+          <CardSlot
+            key={`${slot.area}-${index}`}
+            card={slot.card}
+            label={slot.label}
+            color={slot.color}
+            onCardClick={onCardClick}
+            onEmptyClick={selectedPlay && !slot.card && slot.area !== 'discard' ? () => onChooseSlot(playerIndex, slot.area, slot.slotIndex) : null}
+            isValidTarget={Boolean(selectedPlay && !slot.card && selectedPlay.playerIndex === playerIndex && getPlacement(selectedPlay.card)?.area === slot.area)}
+          />
         ))}
         <button
           type="button"
@@ -175,7 +189,7 @@ function PlayerField({ player, playerIndex, isActive, onDraw, onCardClick }) {
   );
 }
 
-function PlayerHand({ player, playerIndex, isActive, onPlayCard, onCardClick }) {
+function PlayerHand({ player, playerIndex, isActive, selectedPlay, onSelectCard, onCardClick }) {
   return (
     <section className="rounded-xl border border-white/15 bg-slate-950/35 p-3">
       <div className="mb-2 flex items-center justify-between">
@@ -187,12 +201,12 @@ function PlayerHand({ player, playerIndex, isActive, onPlayCard, onCardClick }) 
           <button
             type="button"
             key={card.gameId}
-            onClick={() => onPlayCard(playerIndex, card)}
+            onClick={() => onSelectCard(playerIndex, card)}
             onContextMenu={(event) => { event.preventDefault(); onCardClick(card); }}
             disabled={!isActive}
-            className="w-24 shrink-0 overflow-hidden rounded-md border-2 border-transparent transition hover:-translate-y-1 hover:border-yellow-300 focus:outline-none focus:ring-2 focus:ring-yellow-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-28"
-            title={isActive ? `Jugar ${card.nombre}` : 'Espera tu turno para jugar'}
-            aria-label={`Jugar ${card.nombre}`}
+            className={`w-24 shrink-0 overflow-hidden rounded-md border-2 transition hover:border-yellow-300 focus:outline-none focus:ring-2 focus:ring-yellow-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-28 ${selectedPlay?.card.gameId === card.gameId ? 'border-yellow-300 ring-2 ring-yellow-300' : 'border-transparent'}`}
+            title={isActive ? `Seleccionar ${card.nombre}` : 'Espera tu turno para jugar'}
+            aria-label={`Seleccionar ${card.nombre}`}
           >
             <CardFace card={card} className="w-full" />
           </button>
@@ -235,6 +249,7 @@ export default function GameBoard() {
   const [players, setPlayers] = useState([]);
   const [activePlayer, setActivePlayer] = useState(0);
   const [focusedCard, setFocusedCard] = useState(null);
+  const [selectedPlay, setSelectedPlay] = useState(null);
   const [message, setMessage] = useState('Cada jugador roba cinco cartas al iniciar la partida.');
 
   useEffect(() => {
@@ -270,6 +285,7 @@ export default function GameBoard() {
     setPlayers([createPlayer(selectedDecks.playerOne, 1), createPlayer(selectedDecks.playerTwo, 2)]);
     setActivePlayer(0);
     setFocusedCard(null);
+    setSelectedPlay(null);
     setMessage('Turno del Jugador 1. Roba una carta o juega una carta de tu mano.');
     setScreen('board');
   };
@@ -286,44 +302,67 @@ export default function GameBoard() {
     setFocusedCard(card);
     setMessage(`Jugador ${playerIndex + 1} robó una carta.`);
   };
-  const playCard = (playerIndex, card) => {
+  const selectCardToPlay = (playerIndex, card) => {
     if (playerIndex !== activePlayer) { setMessage(`Es el turno del Jugador ${activePlayer + 1}.`); return; }
     const placement = getPlacement(card);
     if (!placement) return;
-    const player = players[playerIndex];
-    const targetArea = player?.field[placement.area];
-    const hasSpace = Array.isArray(targetArea) ? targetArea.some((fieldCard) => !fieldCard) : !targetArea;
-    if (!hasSpace) {
-      setFocusedCard(card);
-      setMessage(`No hay espacio disponible en ${placement.label}.`);
+    setFocusedCard(card);
+    setSelectedPlay({ playerIndex, card, faceDown: false });
+    setMessage(`${card.nombre} seleccionada. Elige una zona de ${placement.label} resaltada.`);
+  };
+  const chooseSlot = (playerIndex, area, slotIndex) => {
+    if (!selectedPlay) return;
+    if (selectedPlay.playerIndex !== activePlayer || playerIndex !== activePlayer) {
+      setMessage(`Es el turno del Jugador ${activePlayer + 1}.`);
       return;
     }
-    setPlayers((currentPlayers) => currentPlayers.map((player, index) => {
-      if (index !== playerIndex) return player;
-      const nextField = { ...player.field };
-      if (Array.isArray(nextField[placement.area])) {
-        const availableIndex = nextField[placement.area].findIndex((fieldCard) => !fieldCard);
-        nextField[placement.area] = [...nextField[placement.area]];
-        nextField[placement.area][availableIndex] = card;
+    const { card } = selectedPlay;
+    const placement = getPlacement(card);
+    if (!placement || placement.area !== area) {
+      setMessage(`${card.nombre} solo puede colocarse en ${placement?.label || 'su zona correspondiente'}.`);
+      return;
+    }
+    const player = players[playerIndex];
+    const targetArea = player?.field[area];
+    const targetCard = Array.isArray(targetArea) ? targetArea[slotIndex] : targetArea;
+    if (targetCard) {
+      setMessage('Esa zona ya está ocupada. Elige otra zona disponible.');
+      return;
+    }
+    const cardOnField = { ...card, faceDown: selectedPlay.faceDown };
+    setPlayers((currentPlayers) => currentPlayers.map((currentPlayer, index) => {
+      if (index !== playerIndex) return currentPlayer;
+      const nextField = { ...currentPlayer.field };
+      if (Array.isArray(nextField[area])) {
+        nextField[area] = [...nextField[area]];
+        nextField[area][slotIndex] = cardOnField;
       } else {
-        nextField[placement.area] = card;
+        nextField[area] = cardOnField;
       }
-      return { ...player, hand: player.hand.filter((handCard) => handCard.gameId !== card.gameId), field: nextField };
+      return {
+        ...currentPlayer,
+        hand: currentPlayer.hand.filter((handCard) => handCard.gameId !== card.gameId),
+        field: nextField,
+      };
     }));
-    setFocusedCard(card);
-    setMessage(`${card.nombre} fue colocado en ${placement.label}.`);
+    setFocusedCard(cardOnField);
+    setSelectedPlay(null);
+    setMessage(`${card.nombre} fue colocada ${cardOnField.faceDown ? 'boca abajo' : 'boca arriba'} en ${placement.label}.`);
+  };
+  const setPlayOrientation = (faceDown) => {
+    if (!selectedPlay) return;
+    setSelectedPlay((current) => ({ ...current, faceDown }));
+    setMessage(`La carta se colocará ${faceDown ? 'boca abajo' : 'boca arriba'}. Elige una zona resaltada.`);
+  };
+  const cancelSelectedPlay = () => {
+    setSelectedPlay(null);
+    setMessage(`Turno del Jugador ${activePlayer + 1}.`);
   };
   const endTurn = () => {
     const nextPlayer = activePlayer === 0 ? 1 : 0;
     setActivePlayer(nextPlayer);
+    setSelectedPlay(null);
     setMessage(`Turno del Jugador ${nextPlayer + 1}.`);
-  };
-  const returnToLobby = () => {
-    setScreen('lobby');
-    setPlayers([]);
-    setFocusedCard(null);
-    setReady({ playerOne: false, playerTwo: false });
-    setMessage('Cada jugador roba cinco cartas al iniciar la partida.');
   };
 
   if (screen === 'lobby') {
@@ -343,15 +382,40 @@ export default function GameBoard() {
     );
   }
 
+  const playerOne = players[0];
+  const playerTwo = players[1];
+
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top,_#475569,_#0f172a_58%)] p-3 text-white sm:p-5">
       <div className="mx-auto max-w-[1600px]">
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/55 px-4 py-3"><div><h1 className="text-xl font-black text-yellow-300 sm:text-2xl">Duelo de Huevos</h1><p className="text-xs text-slate-300">{message}</p></div><div className="flex items-center gap-2"><button type="button" onClick={endTurn} className="rounded-lg bg-yellow-400 px-3 py-2 text-sm font-black text-slate-950 hover:bg-yellow-300">Terminar turno</button><button type="button" onClick={returnToLobby} className="flex items-center gap-1 rounded-lg border border-slate-400 px-3 py-2 text-sm font-bold text-white hover:bg-white/10"><ArrowLeft size={16} /> Cambiar mazos</button><button type="button" onClick={() => window.close()} className="rounded-lg border border-rose-400/70 px-3 py-2 text-sm font-bold text-rose-100 hover:bg-rose-500/15">Cerrar</button></div></header>
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/55 px-4 py-3">
+          <div><h1 className="text-xl font-black text-yellow-300 sm:text-2xl">Duelo de Huevos</h1><p className="text-xs text-slate-300">{message}</p></div>
+          <button type="button" onClick={() => window.close()} className="rounded-lg border border-rose-400/70 px-3 py-2 text-sm font-bold text-rose-100 hover:bg-rose-500/15">Cerrar</button>
+        </header>
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
-          <div className="space-y-4">{players.map((player, index) => <div key={player.name} className="space-y-3"><PlayerField player={player} playerIndex={index} isActive={activePlayer === index} onDraw={drawCard} onCardClick={setFocusedCard} /><PlayerHand player={player} playerIndex={index} isActive={activePlayer === index} onPlayCard={playCard} onCardClick={setFocusedCard} /></div>)}</div>
-          <aside className="rounded-2xl border border-white/15 bg-slate-950/55 p-4 xl:sticky xl:top-4 xl:h-fit"><h2 className="mb-3 flex items-center gap-2 font-black text-yellow-300"><CircleHelp size={18} /> Carta enfocada</h2>{focusedCard ? <><CardFace card={focusedCard} className="mx-auto w-44 overflow-hidden rounded-lg shadow-xl" /><h3 className="mt-3 text-center font-bold text-white">{focusedCard.nombre}</h3><p className="text-center text-xs text-yellow-200">{getCategoryLabel(focusedCard.categoria)}</p><p className="mt-3 text-sm leading-relaxed text-slate-200">{focusedCard.efecto || focusedCard.ambientacion || 'Sin descripción adicional.'}</p></> : <p className="text-sm leading-relaxed text-slate-300">Selecciona una carta del campo para consultar sus detalles. Haz clic en una carta de la mano durante tu turno para ponerla automáticamente en su zona.</p>}<div className="mt-5 border-t border-white/10 pt-4 text-xs text-slate-300"><p className="mb-1 font-bold text-white">Zonas</p><p>Los huevos, hechizos, trampas y encantamientos se colocan en su zona correspondiente si hay espacio.</p></div></aside>
+          <div className="space-y-3">
+            {playerTwo && <>
+              <PlayerHand player={playerTwo} playerIndex={1} isActive={activePlayer === 1} selectedPlay={selectedPlay} onSelectCard={selectCardToPlay} onCardClick={setFocusedCard} />
+              <PlayerField player={playerTwo} playerIndex={1} isActive={activePlayer === 1} onDraw={drawCard} onCardClick={setFocusedCard} selectedPlay={selectedPlay} onChooseSlot={chooseSlot} />
+            </>}
+
+            <section className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-yellow-300/45 bg-slate-950/60 px-4 py-4 text-center sm:flex-row sm:text-left">
+              <div className="sm:mr-auto"><p className="font-black text-yellow-300">Zona de control</p><p className="text-xs text-slate-300">{selectedPlay ? `Coloca ${selectedPlay.card.nombre} en una zona resaltada.` : `Turno del Jugador ${activePlayer + 1}.`}</p></div>
+              {selectedPlay && <div className="flex flex-wrap justify-center gap-2"><button type="button" onClick={() => setPlayOrientation(false)} className={`rounded-lg px-3 py-2 text-xs font-bold ${!selectedPlay.faceDown ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-white'}`}>Boca arriba</button><button type="button" onClick={() => setPlayOrientation(true)} className={`rounded-lg px-3 py-2 text-xs font-bold ${selectedPlay.faceDown ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-white'}`}>Boca abajo</button><button type="button" onClick={cancelSelectedPlay} className="rounded-lg border border-slate-400 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Cancelar</button></div>}
+              <button type="button" onClick={endTurn} className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-black text-slate-950 hover:bg-yellow-300">Terminar turno</button>
+            </section>
+
+            {playerOne && <>
+              <PlayerField player={playerOne} playerIndex={0} isActive={activePlayer === 0} onDraw={drawCard} onCardClick={setFocusedCard} selectedPlay={selectedPlay} onChooseSlot={chooseSlot} />
+              <PlayerHand player={playerOne} playerIndex={0} isActive={activePlayer === 0} selectedPlay={selectedPlay} onSelectCard={selectCardToPlay} onCardClick={setFocusedCard} />
+            </>}
+          </div>
+          <aside className="rounded-2xl border border-white/15 bg-slate-950/55 p-4 xl:sticky xl:top-4 xl:h-fit">
+            <h2 className="mb-3 flex items-center gap-2 font-black text-yellow-300"><CircleHelp size={18} /> {selectedPlay ? 'Carta seleccionada' : 'Carta enfocada'}</h2>
+            {focusedCard ? <><CardFace card={focusedCard} className="mx-auto w-44 overflow-hidden rounded-lg shadow-xl" /><h3 className="mt-3 text-center font-bold text-white">{focusedCard.nombre}</h3><p className="text-center text-xs text-yellow-200">{getCategoryLabel(focusedCard.categoria)}</p><p className="mt-3 text-sm leading-relaxed text-slate-200">{focusedCard.efecto || focusedCard.ambientacion || 'Sin descripción adicional.'}</p></> : <p className="text-sm leading-relaxed text-slate-300">Selecciona una carta del campo para consultar sus detalles o una carta de tu mano para elegir su zona y orientación.</p>}
+            <div className="mt-5 border-t border-white/10 pt-4 text-xs text-slate-300"><p className="mb-1 font-bold text-white">Cómo jugar una carta</p><p>Selecciona una carta de la mano, elige boca arriba o abajo y haz clic en una zona resaltada. Solo se permiten zonas compatibles y libres.</p></div>
+          </aside>
         </div>
-        <button type="button" onClick={returnToLobby} className="mt-5 flex items-center gap-2 text-sm font-semibold text-slate-300 hover:text-white"><RotateCcw size={16} /> Reiniciar la partida</button>
       </div>
     </main>
   );
